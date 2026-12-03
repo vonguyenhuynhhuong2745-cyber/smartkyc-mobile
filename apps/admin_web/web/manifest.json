@@ -1,0 +1,12 @@
+{
+  "name": "SmartKYC Web Admin Console",
+  "short_name": "SmartKYC Admin",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F5F8FB",
+  "theme_color": "#2F5E7E",
+  "description": "SmartKYC Web Admin Console",
+  "orientation": "portrait-primary",
+  "prefer_related_applications": false
+}
+

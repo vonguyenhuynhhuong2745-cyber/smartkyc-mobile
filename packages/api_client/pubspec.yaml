@@ -1,0 +1,14 @@
+name: api_client
+description: Shared API client and DTOs for SmartKYC.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  dio: ^5.11.1
+
+dev_dependencies:
+  test: ^1.24.0
+
