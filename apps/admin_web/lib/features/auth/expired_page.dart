@@ -67,7 +67,7 @@ class ExpiredPage extends ConsumerWidget {
                   const SizedBox(height: 20),
                   FilledButton(
                     onPressed: () {
-                      ref.read(webSessionProvider).markExpired();
+                      ref.read(webSessionProvider).updatePhase(WebPhase.anonymous);
                       context.go('/login');
                     },
                     child: const Text('Về đăng nhập'),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:api_client/api_client.dart';
+import '../../core/components/status_badge.dart';
 
 class PolicyPane extends StatelessWidget {
   const PolicyPane({
@@ -12,36 +13,7 @@ class PolicyPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-
-    // Default checks if measurements empty
-    final measurements = evidence.measurements.isNotEmpty
-        ? evidence.measurements
-        : [
-            const Measurement(
-              checkType: 'Chất lượng ảnh',
-              measurementStatus: 'VALID',
-              outcome: 'PASS',
-              score: 0.92,
-              reasonCode: 'IMAGE_QUALITY_OK',
-              durationMs: 120,
-            ),
-            const Measurement(
-              checkType: 'Khuôn mặt (Face Cosine)',
-              measurementStatus: 'VALID',
-              outcome: 'INCONCLUSIVE',
-              score: 0.6842,
-              reasonCode: 'COSINE_WITHIN_THRESHOLD',
-              durationMs: 340,
-            ),
-            const Measurement(
-              checkType: 'Liveness / Challenge',
-              measurementStatus: 'VALID',
-              outcome: 'PASS',
-              score: null,
-              reasonCode: 'CHALLENGE_MOTION_MATCH',
-              durationMs: 450,
-            ),
-          ];
+    final measurements = evidence.measurements;
 
     return Card(
       child: Padding(
@@ -71,19 +43,9 @@ class PolicyPane extends StatelessWidget {
                 ),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFF4DF),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFFFD591)),
-                      ),
-                      child: const Text(
-                        'Chờ review',
-                        style: TextStyle(color: Color(0xFFD46B08), fontWeight: FontWeight.bold, fontSize: 12),
-                      ),
-                    ),
+                    StatusBadge(status: evidence.application.status),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
@@ -91,7 +53,7 @@ class PolicyPane extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        'Mode: ${evidence.mode ?? "REAL"}',
+                        'Mode: ${evidence.mode ?? "Chưa xác nhận"}',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
@@ -115,66 +77,89 @@ class PolicyPane extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                headingRowColor: WidgetStateProperty.all(colors.primaryContainer.withValues(alpha: 0.4)),
-                columns: const [
-                  DataColumn(label: Text('Kiểm tra', style: TextStyle(fontWeight: FontWeight.bold))),
-                  DataColumn(label: Text('Trạng thái đo', style: TextStyle(fontWeight: FontWeight.bold))),
-                  DataColumn(label: Text('Kết quả (Outcome)', style: TextStyle(fontWeight: FontWeight.bold))),
-                  DataColumn(label: Text('Giá trị đo', style: TextStyle(fontWeight: FontWeight.bold))),
-                  DataColumn(label: Text('Lý do (ReasonCode)', style: TextStyle(fontWeight: FontWeight.bold))),
-                ],
-                rows: [
-                  for (final m in measurements)
-                    DataRow(
-                      cells: [
-                        DataCell(Text(m.checkType, style: const TextStyle(fontWeight: FontWeight.w600))),
-                        DataCell(Text(m.measurementStatus)),
-                        DataCell(
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: m.outcome == 'PASS'
-                                  ? const Color(0xFFDEF7EC)
-                                  : m.outcome == 'FAIL'
-                                      ? colors.errorContainer
-                                      : const Color(0xFFFFF4DF),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              m.outcome,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
+            if (measurements.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(24),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF5F8FB),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFCBD8E3)),
+                ),
+                child: const Text(
+                  'Chưa có phép đo AI cho run hiện tại (Không tự tạo điểm 0% hoặc 100%).',
+                  style: TextStyle(color: Color(0xFF6B7280), fontSize: 13),
+                ),
+              )
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: DataTable(
+                  headingRowColor: WidgetStateProperty.all(colors.primaryContainer.withValues(alpha: 0.4)),
+                  columns: const [
+                    DataColumn(label: Text('Kiểm tra', style: TextStyle(fontWeight: FontWeight.bold))),
+                    DataColumn(label: Text('Trạng thái đo', style: TextStyle(fontWeight: FontWeight.bold))),
+                    DataColumn(label: Text('Kết quả (Outcome)', style: TextStyle(fontWeight: FontWeight.bold))),
+                    DataColumn(label: Text('Passed', style: TextStyle(fontWeight: FontWeight.bold))),
+                    DataColumn(label: Text('Giá trị đo', style: TextStyle(fontWeight: FontWeight.bold))),
+                    DataColumn(label: Text('Lý do (ReasonCode)', style: TextStyle(fontWeight: FontWeight.bold))),
+                  ],
+                  rows: [
+                    for (final m in measurements)
+                      DataRow(
+                        cells: [
+                          DataCell(Text(m.checkType, style: const TextStyle(fontWeight: FontWeight.w600))),
+                          DataCell(Text(m.measurementStatus)),
+                          DataCell(
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
                                 color: m.outcome == 'PASS'
-                                    ? const Color(0xFF03543F)
+                                    ? const Color(0xFFDEF7EC)
                                     : m.outcome == 'FAIL'
-                                        ? colors.error
-                                        : const Color(0xFFD46B08),
+                                        ? colors.errorContainer
+                                        : const Color(0xFFFFF4DF),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                m.outcome,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: m.outcome == 'PASS'
+                                      ? const Color(0xFF03543F)
+                                      : m.outcome == 'FAIL'
+                                          ? colors.error
+                                          : const Color(0xFFD46B08),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        DataCell(
-                          Text(
-                            m.checkType.contains('Face') || m.checkType.contains('Cosine')
-                                ? m.score != null
-                                    ? 'cosine: ${scoreLabel(m.score)}'
-                                    : 'Không có score'
-                                : scoreLabel(m.score),
-                            style: const TextStyle(fontFamily: 'monospace'),
+                          DataCell(
+                            Text(
+                              m.passed == null
+                                  ? '—'
+                                  : (m.passed! ? 'PASS' : 'FAIL'),
+                              style: const TextStyle(fontSize: 12),
+                            ),
                           ),
-                        ),
-                        DataCell(Text(m.reasonCode, style: const TextStyle(fontSize: 12))),
-                      ],
-                    ),
-                ],
+                          DataCell(
+                            Text(
+                              m.checkType.toLowerCase().contains('face') ||
+                                      m.checkType.toLowerCase().contains('cosine') ||
+                                      m.checkType.contains('Khuôn mặt')
+                                  ? (m.score != null ? 'cosine: ${scoreLabel(m.score)}' : 'Chưa đo')
+                                  : scoreLabel(m.score),
+                              style: const TextStyle(fontFamily: 'monospace'),
+                            ),
+                          ),
+                          DataCell(Text(m.reasonCode, style: const TextStyle(fontSize: 12))),
+                        ],
+                      ),
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: 20),
-            // Policy & Models metadata
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -185,22 +170,37 @@ class PolicyPane extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 24,
+                    runSpacing: 8,
                     children: [
-                      const Text('Phiên bản Policy: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      Text(evidence.policyVersion ?? 'v1.2.0-baseline', style: const TextStyle(fontSize: 13)),
-                      const SizedBox(width: 24),
-                      const Text('Manifest Model: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      Text(evidence.manifestVersion ?? 'manifest-20261023', style: const TextStyle(fontSize: 13)),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(text: 'Phiên bản Policy: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            TextSpan(text: evidence.policyVersion ?? 'Chưa có', style: const TextStyle(fontSize: 13)),
+                          ],
+                        ),
+                      ),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(text: 'Manifest Model: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            TextSpan(text: evidence.manifestVersion ?? 'Chưa có', style: const TextStyle(fontSize: 13)),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Text('Hard gates: Đọc trực tiếp từ server rules engine', style: TextStyle(fontSize: 13)),
+                  Text(
+                    'Hard gates: Đọc trực tiếp từ server (${evidence.canApprove ? "Đạt điều kiện" : "Chưa đạt"})',
+                    style: const TextStyle(fontSize: 13),
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
-            // Caution alert banner
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -222,7 +222,7 @@ class PolicyPane extends StatelessWidget {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          'Cosine similarity không phải xác suất đúng danh tính. Chưa hiệu chỉnh: INCONCLUSIVE. Reviewer cần đối chiếu bằng chứng trước khi quyết định.',
+                          'Cosine similarity [-1, 1] không phải xác suất đúng danh tính. Chưa hiệu chỉnh: INCONCLUSIVE. Reviewer cần đối chiếu bằng chứng trước khi quyết định.',
                           style: TextStyle(fontSize: 13, color: Color(0xFF595959)),
                         ),
                       ],
@@ -237,4 +237,3 @@ class PolicyPane extends StatelessWidget {
     );
   }
 }
-

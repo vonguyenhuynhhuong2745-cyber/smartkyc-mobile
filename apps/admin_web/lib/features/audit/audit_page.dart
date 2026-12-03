@@ -14,6 +14,7 @@ class AuditPage extends ConsumerStatefulWidget {
 
 class _AuditPageState extends ConsumerState<AuditPage> {
   final _searchController = TextEditingController();
+  DateTimeRange? _dateRange;
   int _page = 1;
   static const int _pageSize = 15;
 
@@ -21,6 +22,21 @@ class _AuditPageState extends ConsumerState<AuditPage> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2024),
+      lastDate: DateTime.now(),
+      initialDateRange: _dateRange,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _dateRange = picked;
+        _page = 1;
+      });
+    }
   }
 
   @override
@@ -31,8 +47,17 @@ class _AuditPageState extends ConsumerState<AuditPage> {
       page: _page,
       pageSize: _pageSize,
       q: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
-      from: null,
-      to: null,
+      from: _dateRange?.start.toUtc().toIso8601String(),
+      to: _dateRange != null
+          ? DateTime(
+              _dateRange!.end.year,
+              _dateRange!.end.month,
+              _dateRange!.end.day,
+              23,
+              59,
+              59,
+            ).toUtc().toIso8601String()
+          : null,
     );
 
     final auditAsync = ref.watch(auditLogsProvider(query));
@@ -57,9 +82,13 @@ class _AuditPageState extends ConsumerState<AuditPage> {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Row(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
+                    SizedBox(
+                      width: 360,
                       child: TextField(
                         controller: _searchController,
                         decoration: InputDecoration(
@@ -78,7 +107,23 @@ class _AuditPageState extends ConsumerState<AuditPage> {
                         onSubmitted: (_) => setState(() => _page = 1),
                       ),
                     ),
-                    const SizedBox(width: 16),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.date_range, size: 18),
+                      label: Text(
+                        _dateRange == null
+                            ? 'Khoảng ngày'
+                            : '${_dateRange!.start.day}/${_dateRange!.start.month} - ${_dateRange!.end.day}/${_dateRange!.end.month}',
+                      ),
+                      onPressed: _pickDateRange,
+                    ),
+                    if (_dateRange != null)
+                      OutlinedButton(
+                        onPressed: () => setState(() {
+                          _dateRange = null;
+                          _page = 1;
+                        }),
+                        child: const Text('Xóa ngày'),
+                      ),
                     FilledButton(
                       onPressed: () => setState(() => _page = 1),
                       child: const Text('Tìm kiếm'),

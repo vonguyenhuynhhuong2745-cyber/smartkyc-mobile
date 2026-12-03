@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:api_client/api_client.dart';
 import 'privacy_provider.dart';
+import '../../core/components/empty_panel.dart';
 import '../../core/components/error_panel.dart';
 
 class PrivacyPage extends ConsumerStatefulWidget {
@@ -12,13 +13,31 @@ class PrivacyPage extends ConsumerStatefulWidget {
 }
 
 class _PrivacyPageState extends ConsumerState<PrivacyPage> {
+  final _searchController = TextEditingController();
   int _page = 1;
   static const int _pageSize = 10;
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _showProgressDialog(String requestId) {
+    showDialog(
+      context: context,
+      builder: (context) => _DeletionDetailDialog(requestId: requestId),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final query = (page: _page, pageSize: _pageSize, q: null);
+    final query = (
+      page: _page,
+      pageSize: _pageSize,
+      q: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
+    );
     final privacyAsync = ref.watch(deletionRequestsProvider(query));
 
     return Scaffold(
@@ -37,7 +56,6 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Warning header card
             Container(
               padding: const EdgeInsets.all(16),
               margin: const EdgeInsets.only(bottom: 20),
@@ -61,13 +79,48 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          'Không có nút sửa thành COMPLETED để bỏ qua quy trình purge/backup. Live purge hoàn tất và thời hạn backup expiry được hiển thị tách biệt.',
+                          'Không có nút sửa thành COMPLETED để bỏ qua quy trình purge/backup. LiveCompletedAt, BackupExpiryAt và CompletedAt được hiển thị tách biệt.',
                           style: TextStyle(fontSize: 13, color: Color(0xFF595959)),
                         ),
                       ],
                     ),
                   ),
                 ],
+              ),
+            ),
+
+            Card(
+              margin: const EdgeInsets.only(bottom: 16),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        decoration: InputDecoration(
+                          hintText: 'Tìm theo mã yêu cầu hoặc user ID...',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _page = 1);
+                                  },
+                                )
+                              : null,
+                        ),
+                        onSubmitted: (_) => setState(() => _page = 1),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    FilledButton(
+                      onPressed: () => setState(() => _page = 1),
+                      child: const Text('Tìm kiếm'),
+                    ),
+                  ],
+                ),
               ),
             ),
 
@@ -83,38 +136,18 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
                 onRetry: () => ref.invalidate(deletionRequestsProvider(query)),
               ),
               data: (result) {
-                // If items empty, show sample requests representing the workflow
-                final items = result.items.isNotEmpty
-                    ? result.items
-                    : [
-                        const DeletionRequestItem(
-                          id: 'REQ-0101-UUID',
-                          userId: 'user-001@example.test',
-                          status: 'REQUESTED_BLOCKED',
-                          requestedAt: '2026-10-25 10:00 UTC',
-                          liveCompletedAt: null,
-                          backupExpiryAt: '2026-11-24 10:00 UTC',
-                          completedAt: null,
-                        ),
-                        const DeletionRequestItem(
-                          id: 'REQ-0102-UUID',
-                          userId: 'user-002@example.test',
-                          status: 'LIVE_PURGED',
-                          requestedAt: '2026-10-20 14:30 UTC',
-                          liveCompletedAt: '2026-10-20 14:35 UTC',
-                          backupExpiryAt: '2026-11-19 14:30 UTC',
-                          completedAt: null,
-                        ),
-                        const DeletionRequestItem(
-                          id: 'REQ-0099-UUID',
-                          userId: 'user-099@example.test',
-                          status: 'COMPLETED',
-                          requestedAt: '2026-09-01 08:00 UTC',
-                          liveCompletedAt: '2026-09-01 08:05 UTC',
-                          backupExpiryAt: '2026-10-01 08:00 UTC',
-                          completedAt: '2026-10-01 08:02 UTC',
-                        ),
-                      ];
+                if (result.items.isEmpty) {
+                  return EmptyPanel(
+                    title: 'Không có yêu cầu xóa dữ liệu phù hợp',
+                    message: 'Chưa có yêu cầu nào khớp điều kiện tìm kiếm.',
+                    actionLabel: _searchController.text.isNotEmpty ? 'Xóa tìm kiếm' : 'Tải lại',
+                    onAction: () {
+                      _searchController.clear();
+                      setState(() => _page = 1);
+                      ref.invalidate(deletionRequestsProvider(query));
+                    },
+                  );
+                }
 
                 return Card(
                   child: Column(
@@ -123,7 +156,7 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 950),
+                          constraints: const BoxConstraints(minWidth: 980),
                           child: DataTable(
                             headingRowColor: WidgetStateProperty.all(colors.primaryContainer.withValues(alpha: 0.4)),
                             columns: const [
@@ -131,12 +164,13 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
                               DataColumn(label: Text('Tài khoản', style: TextStyle(fontWeight: FontWeight.bold))),
                               DataColumn(label: Text('Trạng thái', style: TextStyle(fontWeight: FontWeight.bold))),
                               DataColumn(label: Text('Thời điểm yêu cầu', style: TextStyle(fontWeight: FontWeight.bold))),
-                              DataColumn(label: Text('Xóa dữ liệu sống (Live)', style: TextStyle(fontWeight: FontWeight.bold))),
-                              DataColumn(label: Text('Hết hạn bản lưu (Backup)', style: TextStyle(fontWeight: FontWeight.bold))),
-                              DataColumn(label: Text('Hoàn tất (Completed)', style: TextStyle(fontWeight: FontWeight.bold))),
+                              DataColumn(label: Text('LiveCompletedAt', style: TextStyle(fontWeight: FontWeight.bold))),
+                              DataColumn(label: Text('BackupExpiryAt', style: TextStyle(fontWeight: FontWeight.bold))),
+                              DataColumn(label: Text('CompletedAt', style: TextStyle(fontWeight: FontWeight.bold))),
+                              DataColumn(label: Text('Thao tác', style: TextStyle(fontWeight: FontWeight.bold))),
                             ],
                             rows: [
-                              for (final req in items)
+                              for (final req in result.items)
                                 DataRow(
                                   cells: [
                                     DataCell(
@@ -171,10 +205,16 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
                                         ),
                                       ),
                                     ),
-                                    DataCell(Text(req.requestedAt)),
-                                    DataCell(Text(req.liveCompletedAt ?? '— Đang xử lý')),
-                                    DataCell(Text(req.backupExpiryAt ?? '— Đang tính')),
-                                    DataCell(Text(req.completedAt ?? '— Chưa hoàn tất toàn bộ')),
+                                    DataCell(Text(req.requestedAt.isEmpty ? '—' : req.requestedAt)),
+                                    DataCell(Text(req.liveCompletedAt ?? '— (chưa xong)')),
+                                    DataCell(Text(req.backupExpiryAt ?? '— (lấy từ ledger)')),
+                                    DataCell(Text(req.completedAt ?? '— (chưa hoàn tất)')),
+                                    DataCell(
+                                      TextButton(
+                                        onPressed: () => _showProgressDialog(req.id),
+                                        child: const Text('Chi tiết'),
+                                      ),
+                                    ),
                                   ],
                                 ),
                             ],
@@ -184,9 +224,31 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
                       const Divider(height: 1),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        child: Text(
-                          'Quyền riêng tư được đảm bảo: Bằng chứng của hồ sơ đang xóa bị chặn truy cập đối với tất cả Reviewer.',
-                          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Quyền riêng tư được đảm bảo: Bằng chứng của hồ sơ đang xóa bị chặn truy cập đối với tất cả vai trò.',
+                                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                OutlinedButton(
+                                  onPressed: result.hasPrevious ? () => setState(() => _page--) : null,
+                                  child: const Text('Trước'),
+                                ),
+                                const SizedBox(width: 8),
+                                Text('Trang $_page / ${result.totalPages == 0 ? 1 : result.totalPages}'),
+                                const SizedBox(width: 8),
+                                OutlinedButton(
+                                  onPressed: result.hasNext ? () => setState(() => _page++) : null,
+                                  child: const Text('Sau'),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -196,6 +258,90 @@ class _PrivacyPageState extends ConsumerState<PrivacyPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _DeletionDetailDialog extends ConsumerWidget {
+  const _DeletionDetailDialog({required this.requestId});
+
+  final String requestId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final asyncProgress = ref.watch(deletionProgressProvider(requestId));
+
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Text('Tiến độ xóa dữ liệu (Chỉ đọc)'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: asyncProgress.when(
+          loading: () => const SizedBox(
+            height: 120,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (e, _) => Text(
+            failureOf(e).message,
+            style: const TextStyle(color: Color(0xFFA52B32), fontSize: 13),
+          ),
+          data: (progress) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _DetailRow(label: 'Mã yêu cầu', value: progress.id),
+              _DetailRow(label: 'Trạng thái', value: progress.status),
+              _DetailRow(
+                label: 'LiveCompletedAt',
+                value: progress.liveCompletedAt ?? '— lấy từ server',
+              ),
+              _DetailRow(
+                label: 'BackupExpiryAt',
+                value: progress.backupExpiryAt ?? '— lấy từ policy/ledger',
+              ),
+              _DetailRow(
+                label: 'CompletedAt',
+                value: progress.completedAt ?? '— chưa hoàn tất toàn bộ',
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => ref.invalidate(deletionProgressProvider(requestId)),
+          child: const Text('Tải lại'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Đóng'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 140,
+            child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          ),
+          Expanded(
+            child: SelectableText(value, style: const TextStyle(fontSize: 13)),
+          ),
+        ],
       ),
     );
   }

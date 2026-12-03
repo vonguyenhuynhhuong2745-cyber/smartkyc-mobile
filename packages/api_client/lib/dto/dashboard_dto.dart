@@ -7,6 +7,7 @@ class DashboardData {
     required this.generatedAt,
     this.totalAccounts,
     required this.submittedCohortCount,
+    this.draftCount,
     required this.countsByStatus,
   });
 
@@ -15,6 +16,7 @@ class DashboardData {
   final String generatedAt;
   final int? totalAccounts;
   final int submittedCohortCount;
+  final int? draftCount;
   final Map<String, int> countsByStatus;
 
   /// Approval rate over submitted cohort.
@@ -27,9 +29,9 @@ class DashboardData {
 
   factory DashboardData.fromJson(JsonMap json) {
     final statusMap = <String, int>{};
-    if (json['countsByStatus'] is Map) {
-      final raw = json['countsByStatus'] as Map;
-      for (final entry in raw.entries) {
+    final rawStatus = json['submittedApplicationsByStatus'] ?? json['countsByStatus'];
+    if (rawStatus is Map) {
+      for (final entry in rawStatus.entries) {
         if (entry.value is num) {
           statusMap[entry.key.toString()] = (entry.value as num).toInt();
         }
@@ -40,8 +42,9 @@ class DashboardData {
       from: requiredText(json, 'from'),
       to: requiredText(json, 'to'),
       generatedAt: requiredText(json, 'generatedAt'),
-      totalAccounts: json['totalAccounts'] as int?,
-      submittedCohortCount: json['submittedCohortCount'] as int? ?? 0,
+      totalAccounts: (json['totalAccounts'] as num?)?.toInt(),
+      submittedCohortCount: (json['submittedCohortCount'] as num?)?.toInt() ?? 0,
+      draftCount: (json['draftCount'] as num?)?.toInt(),
       countsByStatus: statusMap,
     );
   }
@@ -52,6 +55,7 @@ class DashboardData {
     'generatedAt': generatedAt,
     if (totalAccounts != null) 'totalAccounts': totalAccounts,
     'submittedCohortCount': submittedCohortCount,
+    if (draftCount != null) 'draftCount': draftCount,
     'countsByStatus': countsByStatus,
   };
 }

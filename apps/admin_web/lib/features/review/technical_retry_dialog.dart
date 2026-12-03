@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:api_client/api_client.dart';
@@ -21,7 +22,9 @@ class TechnicalRetryDialog extends ConsumerStatefulWidget {
 class _TechnicalRetryDialogState extends ConsumerState<TechnicalRetryDialog> {
   String _selectedReason = 'RETRY_AI_WORKER_TIMEOUT';
   bool _isLoading = false;
+  bool _reloadRequired = false;
   String? _error;
+  late final String _stableIdempotencyKey;
 
   final _reasons = const [
     ('RETRY_AI_WORKER_TIMEOUT', 'AI Worker hết thời gian phản hồi (Timeout)'),
@@ -29,7 +32,16 @@ class _TechnicalRetryDialogState extends ConsumerState<TechnicalRetryDialog> {
     ('RETRY_EXTRACTION_FAILURE', 'Lỗi trích xuất khung hình tạm thời'),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _stableIdempotencyKey =
+        'retry-${widget.evidence.application.id}-v${widget.evidence.application.version}-${DateTime.now().microsecondsSinceEpoch}';
+  }
+
   Future<void> _handleRetry() async {
+    if (_isLoading || _reloadRequired) return;
+
     setState(() {
       _isLoading = true;
       _error = null;
@@ -37,25 +49,38 @@ class _TechnicalRetryDialogState extends ConsumerState<TechnicalRetryDialog> {
 
     try {
       final api = ref.read(adminApiProvider);
-      final idempotencyKey = 'retry-${widget.evidence.application.id}-${DateTime.now().millisecondsSinceEpoch}';
-
       await api.retryTechnical(
         widget.evidence.application.id,
         RetryRequest(
           reasonCode: _selectedReason,
           expectedVersion: widget.evidence.application.version,
         ),
-        idempotencyKey: idempotencyKey,
+        idempotencyKey: _stableIdempotencyKey,
       );
 
       if (!mounted) return;
       Navigator.of(context).pop();
       widget.onSuccess();
+    } on DioException catch (e) {
+      if (!mounted) return;
+      if (e.response?.statusCode == 409 || mayHaveCommitted(e)) {
+        setState(() {
+          _reloadRequired = true;
+          _error = 'Phiên bản thay đổi hoặc chưa rõ kết quả chạy lại. Hãy tải lại hồ sơ trước khi tiếp tục.';
+        });
+      } else {
+        setState(() => _error = failureOf(e).message);
+      }
     } catch (e) {
-      if (mounted) {
-        // Chế độ thử nghiệm khi Backend offline: giả lập chạy lại thành công
-        Navigator.of(context).pop();
-        widget.onSuccess();
+      if (!mounted) return;
+      final failure = failureOf(e);
+      if (failure.status == 409 || (failure.status ?? 0) >= 500) {
+        setState(() {
+          _reloadRequired = true;
+          _error = failure.message;
+        });
+      } else {
+        setState(() => _error = failure.message);
       }
     } finally {
       if (mounted) {
@@ -66,12 +91,14 @@ class _TechnicalRetryDialogState extends ConsumerState<TechnicalRetryDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Text('Thử lại lỗi xử lý kỹ thuật'),
+          const Expanded(child: Text('Thử lại lỗi xử lý kỹ thuật')),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
@@ -79,9 +106,9 @@ class _TechnicalRetryDialogState extends ConsumerState<TechnicalRetryDialog> {
               borderRadius: BorderRadius.circular(6),
               border: Border.all(color: const Color(0xFFF98080)),
             ),
-            child: const Text(
-              'ERROR',
-              style: TextStyle(color: Color(0xFFE02424), fontWeight: FontWeight.bold, fontSize: 11),
+            child: Text(
+              widget.evidence.application.status.code,
+              style: const TextStyle(color: Color(0xFFE02424), fontWeight: FontWeight.bold, fontSize: 11),
             ),
           ),
         ],
@@ -104,12 +131,10 @@ class _TechnicalRetryDialogState extends ConsumerState<TechnicalRetryDialog> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Hồ sơ ...${widget.evidence.application.id.length > 8 ? widget.evidence.application.id.substring(widget.evidence.application.id.length - 8) : widget.evidence.application.id} · Snapshot không thay đổi',
+                    'Hồ sơ ...${widget.evidence.application.id.length > 8 ? widget.evidence.application.id.substring(widget.evidence.application.id.length - 8) : widget.evidence.application.id} · Version ${widget.evidence.application.version} · Snapshot không thay đổi',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                   const SizedBox(height: 8),
-                  const Text('Lỗi kỹ thuật: chưa đủ điều kiện xử lý AI.', style: TextStyle(fontSize: 13)),
-                  const SizedBox(height: 4),
                   const Text('Retry tạo run mới trên cùng hồ sơ.', style: TextStyle(fontSize: 13)),
                   const SizedBox(height: 4),
                   const Text('Không kết luận người dùng gian lận.', style: TextStyle(fontSize: 13, color: Color(0xFF6B7280))),
@@ -126,9 +151,11 @@ class _TechnicalRetryDialogState extends ConsumerState<TechnicalRetryDialog> {
                 for (final r in _reasons)
                   DropdownMenuItem(value: r.$1, child: Text(r.$2, style: const TextStyle(fontSize: 13))),
               ],
-              onChanged: (val) {
-                if (val != null) setState(() => _selectedReason = val);
-              },
+              onChanged: _reloadRequired
+                  ? null
+                  : (val) {
+                      if (val != null) setState(() => _selectedReason = val);
+                    },
             ),
             const SizedBox(height: 12),
             const Text(
@@ -137,7 +164,7 @@ class _TechnicalRetryDialogState extends ConsumerState<TechnicalRetryDialog> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+              Text(_error!, style: TextStyle(color: colors.error, fontSize: 13)),
             ],
           ],
         ),
@@ -147,13 +174,21 @@ class _TechnicalRetryDialogState extends ConsumerState<TechnicalRetryDialog> {
           onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
           child: const Text('Hủy'),
         ),
-        PrimaryActionButton(
-          label: 'Thử xử lý lại',
-          isLoading: _isLoading,
-          onPressed: _handleRetry,
-        ),
+        if (_reloadRequired)
+          FilledButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              widget.onSuccess();
+            },
+            child: const Text('Tải lại hồ sơ'),
+          )
+        else
+          PrimaryActionButton(
+            label: 'Thử xử lý lại',
+            isLoading: _isLoading,
+            onPressed: _handleRetry,
+          ),
       ],
     );
   }
 }
-

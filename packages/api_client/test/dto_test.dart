@@ -77,6 +77,22 @@ void main() {
       );
       expect(data.approvalRate, equals(0.85));
     });
+
+    test('parses submittedApplicationsByStatus and draftCount from server json', () {
+      final parsed = DashboardData.fromJson({
+        'from': '2026-10-01T00:00:00Z',
+        'to': '2026-10-31T23:59:59Z',
+        'generatedAt': '2026-11-01T00:00:00Z',
+        'totalAccounts': 42,
+        'submittedCohortCount': 10,
+        'draftCount': 7,
+        'submittedApplicationsByStatus': {'APPROVED': 6, 'NEEDS_REVIEW': 4},
+      });
+      expect(parsed.totalAccounts, 42);
+      expect(parsed.draftCount, 7);
+      expect(parsed.countsByStatus['APPROVED'], 6);
+      expect(parsed.approvalRate, closeTo(0.6, 0.001));
+    });
   });
 
   group('AdminUserPatch Allowlist', () {

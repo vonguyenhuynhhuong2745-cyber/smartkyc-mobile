@@ -72,10 +72,16 @@ class _DecisionDialogState extends ConsumerState<DecisionDialog> {
       Navigator.of(context).pop();
       widget.onSuccess();
     } else if (_controller.phase == DecisionPhase.reloadRequired) {
+      final msg = _controller.message;
+      final draftNote = _noteController.text.trim();
       Navigator.of(context).pop();
       showDialog(
         context: context,
-        builder: (context) => ConflictDialog(onReload: widget.onReloadRequired),
+        builder: (context) => ConflictDialog(
+          detailMessage: msg,
+          draftNote: draftNote,
+          onReload: widget.onReloadRequired,
+        ),
       );
     } else {
       setState(() {});
@@ -126,7 +132,7 @@ class _DecisionDialogState extends ConsumerState<DecisionDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Hồ sơ ...${widget.evidence.application.id.length > 8 ? widget.evidence.application.id.substring(widget.evidence.application.id.length - 8) : widget.evidence.application.id} · Phiên bản ${widget.evidence.application.version} · Chờ review',
+                'Hồ sơ ...${widget.evidence.application.id.length > 8 ? widget.evidence.application.id.substring(widget.evidence.application.id.length - 8) : widget.evidence.application.id} · Phiên bản ${widget.evidence.application.version} · ${widget.evidence.application.status.label}',
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
               const SizedBox(height: 16),

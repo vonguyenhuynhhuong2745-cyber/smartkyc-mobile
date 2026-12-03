@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:api_client/api_client.dart';
+import '../../core/components/status_badge.dart';
 
 class OverviewPane extends StatelessWidget {
   const OverviewPane({
@@ -17,6 +18,7 @@ class OverviewPane extends StatelessWidget {
     final declared = evidence.application.declared;
     final ocrNorm = evidence.ocrNormalized ?? const {};
     final ocrRaw = evidence.ocrRaw ?? const {};
+    final reviewed = evidence.reviewedFields ?? const {};
 
     // Panel 1: Bằng chứng riêng tư
     final mediaCard = Card(
@@ -36,7 +38,6 @@ class OverviewPane extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Container(
-              height: 140,
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -44,26 +45,31 @@ class OverviewPane extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFFCBD8E3)),
               ),
-              child: const Column(
+              child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.badge_outlined, size: 40, color: Color(0xFF2F5E7E)),
-                  SizedBox(height: 8),
-                  Text(
+                  const Icon(Icons.badge_outlined, size: 36, color: Color(0xFF2F5E7E)),
+                  const SizedBox(height: 8),
+                  const Text(
                     'Ảnh trước / ảnh sau',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   ),
-                  SizedBox(height: 4),
+                  const SizedBox(height: 4),
                   Text(
+                    'Trước: ${evidence.frontMediaId ?? "Chưa có"} · Sau: ${evidence.backMediaId ?? "Chưa có"}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Color(0xFF6B7280), fontSize: 12),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
                     '[Media qua API có quyền]',
-                    style: TextStyle(color: Color(0xFF6B7280), fontSize: 12),
+                    style: TextStyle(color: Color(0xFF6B7280), fontSize: 11),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
             Container(
-              height: 140,
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -71,19 +77,20 @@ class OverviewPane extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: const Color(0xFFCBD8E3)),
               ),
-              child: const Column(
+              child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.videocam_outlined, size: 40, color: Color(0xFF2F5E7E)),
-                  SizedBox(height: 8),
-                  Text(
+                  const Icon(Icons.videocam_outlined, size: 36, color: Color(0xFF2F5E7E)),
+                  const SizedBox(height: 8),
+                  const Text(
                     'Video cùng challenge',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   ),
-                  SizedBox(height: 4),
+                  const SizedBox(height: 4),
                   Text(
-                    'Không URL công khai',
-                    style: TextStyle(color: Color(0xFF6B7280), fontSize: 12),
+                    'Video: ${evidence.videoMediaId ?? "Chưa có"} · Không URL công khai',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Color(0xFF6B7280), fontSize: 12),
                   ),
                 ],
               ),
@@ -111,23 +118,23 @@ class OverviewPane extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             _buildOcrItem(
-              title: 'Khai báo: [${declared?.fullName ?? 'giá trị mẫu'}]',
+              title: 'Khai báo: ${declared?.fullName ?? "[chưa có]"}',
               subtitle: 'Không ghi đè dữ liệu nguồn',
             ),
             const SizedBox(height: 12),
             _buildOcrItem(
-              title: 'OCR gốc: [${ocrRaw['fullName'] ?? 'chưa đo'}]',
+              title: 'OCR gốc: ${ocrRaw['fullName'] ?? "[chưa đo]"}',
               subtitle: 'Không ghi đè dữ liệu nguồn',
             ),
             const SizedBox(height: 12),
             _buildOcrItem(
-              title: 'Normalized: [${ocrNorm['fullName'] ?? 'chưa đo'}]',
+              title: 'Normalized: ${ocrNorm['fullName'] ?? "[chưa đo]"}',
               subtitle: 'Không ghi đè dữ liệu nguồn',
             ),
             const SizedBox(height: 12),
             _buildOcrItem(
-              title: 'Reviewer xác nhận: [chưa có]',
-              subtitle: 'Không ghi đè dữ liệu nguồn',
+              title: 'Reviewer xác nhận: ${reviewed['fullName'] ?? "[chưa có]"}',
+              subtitle: 'Lưu tách riêng khỏi OCR gốc',
             ),
           ],
         ),
@@ -136,7 +143,7 @@ class OverviewPane extends StatelessWidget {
 
     // Panel 3: AI / policy
     final faceMeasure = evidence.measurements.firstWhere(
-      (m) => m.checkType.contains('Face') || m.checkType.contains('Khuôn mặt'),
+      (m) => m.checkType.toLowerCase().contains('face') || m.checkType.contains('Khuôn mặt'),
       orElse: () => const Measurement(
         checkType: '',
         measurementStatus: '',
@@ -148,7 +155,7 @@ class OverviewPane extends StatelessWidget {
     );
 
     final motionMeasure = evidence.measurements.firstWhere(
-      (m) => m.checkType.contains('Liveness') || m.checkType.contains('Motion'),
+      (m) => m.checkType.toLowerCase().contains('liveness') || m.checkType.toLowerCase().contains('motion'),
       orElse: () => const Measurement(
         checkType: '',
         measurementStatus: '',
@@ -159,6 +166,7 @@ class OverviewPane extends StatelessWidget {
       ),
     );
 
+    final faceOutcome = faceMeasure.outcome.isNotEmpty ? ' (${faceMeasure.outcome})' : ' (chưa có phép đo)';
     final policyCard = Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -175,13 +183,13 @@ class OverviewPane extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(height: 16),
-            _buildPolicyRow('Mode: ${evidence.mode ?? 'REAL / MOCK theo run'}'),
+            _buildPolicyRow('Mode: ${evidence.mode ?? "Chưa xác nhận"}'),
             const SizedBox(height: 10),
-            _buildPolicyRow('Cosine: ${scoreLabel(faceMeasure.score)} (chưa có phép đo)'),
+            _buildPolicyRow('Cosine: ${scoreLabel(faceMeasure.score)}$faceOutcome'),
             const SizedBox(height: 10),
             _buildPolicyRow('Motion: ${motionMeasure.outcome.isNotEmpty ? motionMeasure.outcome : "— (chưa có phép đo)"}'),
             const SizedBox(height: 10),
-            _buildPolicyRow('Model / policy version: ${evidence.policyVersion ?? "v1.2.0-baseline"}'),
+            _buildPolicyRow('Model / policy version: ${evidence.manifestVersion ?? "Chưa có"} / ${evidence.policyVersion ?? "Chưa có"}'),
             const SizedBox(height: 10),
             _buildPolicyRow('Hard gates: đọc từ server (${evidence.canApprove ? "Đạt điều kiện" : "Chưa đạt"})'),
             const SizedBox(height: 10),
@@ -196,7 +204,6 @@ class OverviewPane extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Banner tiêu đề A07
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -211,33 +218,17 @@ class OverviewPane extends StatelessWidget {
                         ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'A07_detail · Dữ liệu mẫu · Không phải màn hình runtime',
-                    style: TextStyle(color: Color(0xFF6B7280), fontSize: 13),
+                  Text(
+                    'Hồ sơ ...${evidence.application.id.length > 8 ? evidence.application.id.substring(evidence.application.id.length - 8) : evidence.application.id} · Phiên bản ${evidence.application.version}',
+                    style: const TextStyle(color: Color(0xFF6B7280), fontSize: 13),
                   ),
                 ],
               ),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF4DF),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFFFD591)),
-                    ),
-                    child: const Text(
-                      'Chờ review',
-                      style: TextStyle(color: Color(0xFFD46B08), fontWeight: FontWeight.bold, fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
+              StatusBadge(status: evidence.application.status),
             ],
           ),
           const SizedBox(height: 20),
 
-          // 3 Panels (Responsive Layout: Row on desktop >= 1000px, Column on narrower)
           if (width >= 1000)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -259,7 +250,6 @@ class OverviewPane extends StatelessWidget {
 
           const SizedBox(height: 24),
 
-          // Banner Quyết định
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -327,4 +317,3 @@ class OverviewPane extends StatelessWidget {
     );
   }
 }
-

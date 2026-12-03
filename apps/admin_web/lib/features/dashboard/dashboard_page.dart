@@ -212,6 +212,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                   label: 'Mẫu số cohort (Đã submit)',
                                   value: data.submittedCohortCount.toString(),
                                 ),
+                                if (data.draftCount != null)
+                                  _CohortStat(
+                                    label: 'Bản nháp (Draft theo createdAt)',
+                                    value: data.draftCount.toString(),
+                                  ),
                                 _CohortStat(
                                   label: 'Đã duyệt (APPROVED)',
                                   value: approvedCount.toString(),
@@ -227,6 +232,18 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Thời điểm tổng hợp: ${data.generatedAt}',
+                              style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+                            ),
+                            if (data.submittedCohortCount == 0) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                'Empty: Chưa có hồ sơ đã submit trong khoảng thời gian được chọn.',
+                                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant, fontStyle: FontStyle.italic),
+                              ),
+                            ],
                             const SizedBox(height: 24),
                             Container(
                               padding: const EdgeInsets.all(16),

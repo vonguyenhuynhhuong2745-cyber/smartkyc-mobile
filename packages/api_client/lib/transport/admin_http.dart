@@ -14,6 +14,7 @@ class AdminHttp {
   }
 
   final Dio dio;
+  void Function()? onSessionExpired;
   ({String name, String token})? _csrf;
   Future<void>? _loadingCsrf;
   int _epoch = 0;
@@ -80,8 +81,21 @@ class AdminHttp {
         ),
       );
     } on DioException catch (e) {
-      if (e.response?.statusCode == 403) {
+      final status = e.response?.statusCode;
+      if (status == 403) {
         forgetCsrf();
+      } else if (status == 401 &&
+          !const [
+            '/admin/auth/csrf',
+            '/admin/auth/login',
+            '/admin/auth/mfa/setup',
+            '/admin/auth/mfa/enable',
+            '/admin/auth/mfa/verify',
+            '/admin/auth/me',
+            '/admin/auth/logout',
+          ].contains(path)) {
+        forgetCsrf();
+        onSessionExpired?.call();
       }
       rethrow; // Never auto-replay a decision or a write after 401/403/409.
     }

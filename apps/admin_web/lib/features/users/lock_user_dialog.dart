@@ -1,9 +1,9 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:api_client/api_client.dart';
 import '../../app/session_provider.dart';
 import '../../core/components/primary_action.dart';
-import 'users_provider.dart';
 
 class LockUserDialog extends ConsumerStatefulWidget {
   const LockUserDialog({
@@ -20,8 +20,9 @@ class LockUserDialog extends ConsumerStatefulWidget {
 }
 
 class _LockUserDialogState extends ConsumerState<LockUserDialog> {
-  final _reasonController = TextEditingController(text: 'Tạm khóa theo yêu cầu kiểm tra');
+  final _reasonController = TextEditingController();
   bool _isLoading = false;
+  bool _reloadRequired = false;
   String? _error;
 
   @override
@@ -31,6 +32,8 @@ class _LockUserDialogState extends ConsumerState<LockUserDialog> {
   }
 
   Future<void> _handleToggleLock() async {
+    if (_isLoading || _reloadRequired) return;
+
     final reason = _reasonController.text.trim();
     if (reason.isEmpty) {
       setState(() => _error = 'Vui lòng nhập lý do thực hiện thao tác.');
@@ -58,13 +61,19 @@ class _LockUserDialogState extends ConsumerState<LockUserDialog> {
       if (!mounted) return;
       Navigator.of(context).pop();
       widget.onSuccess();
-    } catch (e) {
-      if (mounted) {
-        // Chế độ thử nghiệm khi Backend offline: giả lập đảo trạng thái khóa
-        toggleMockUserLock(widget.user.id);
-        Navigator.of(context).pop();
-        widget.onSuccess();
+    } on DioException catch (e) {
+      if (!mounted) return;
+      if (e.response?.statusCode == 409 || mayHaveCommitted(e)) {
+        setState(() {
+          _reloadRequired = true;
+          _error = 'Phiên bản tài khoản đã thay đổi hoặc chưa rõ kết quả trên server. Hãy tải lại dữ liệu trước khi tiếp tục.';
+        });
+      } else {
+        setState(() => _error = failureOf(e).message);
       }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = failureOf(e).message);
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -93,8 +102,8 @@ class _LockUserDialogState extends ConsumerState<LockUserDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${isLocking ? "Khóa" : "Mở khóa"} ${widget.user.email ?? widget.user.id}',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              '${isLocking ? "Khóa" : "Mở khóa"} ${widget.user.email ?? widget.user.id} (Version ${widget.user.version})',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
             const SizedBox(height: 8),
             Text(
@@ -108,8 +117,9 @@ class _LockUserDialogState extends ConsumerState<LockUserDialog> {
             const SizedBox(height: 8),
             TextField(
               controller: _reasonController,
+              enabled: !_reloadRequired,
               decoration: InputDecoration(
-                hintText: isLocking ? 'Lý do khóa tài khoản...' : 'Lý do mở khóa tài khoản...',
+                hintText: isLocking ? 'Nhập lý do khóa tài khoản...' : 'Nhập lý do mở khóa tài khoản...',
               ),
             ),
             if (_error != null) ...[
@@ -124,14 +134,22 @@ class _LockUserDialogState extends ConsumerState<LockUserDialog> {
           onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
           child: const Text('Hủy'),
         ),
-        PrimaryActionButton(
-          label: isLocking ? 'Xác nhận khóa' : 'Xác nhận mở khóa',
-          isDestructive: isLocking,
-          isLoading: _isLoading,
-          onPressed: _handleToggleLock,
-        ),
+        if (_reloadRequired)
+          FilledButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              widget.onSuccess();
+            },
+            child: const Text('Tải lại dữ liệu'),
+          )
+        else
+          PrimaryActionButton(
+            label: isLocking ? 'Xác nhận khóa' : 'Xác nhận mở khóa',
+            isDestructive: isLocking,
+            isLoading: _isLoading,
+            onPressed: _handleToggleLock,
+          ),
       ],
     );
   }
 }
-

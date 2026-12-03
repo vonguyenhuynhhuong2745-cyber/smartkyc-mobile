@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -17,22 +18,67 @@ class QueuePage extends ConsumerStatefulWidget {
 
 class _QueuePageState extends ConsumerState<QueuePage> {
   final _searchController = TextEditingController();
-  String? _selectedStatus = 'NEEDS_REVIEW'; // Default filter to pending reviews
+  String? _selectedStatus = 'NEEDS_REVIEW';
+  DateTimeRange? _dateRange;
+  String _debouncedSearch = '';
+  Timer? _debounce;
   int _page = 1;
   static const int _pageSize = 10;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  void _resetFilter() {
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      final trimmed = value.trim();
+      if (trimmed != _debouncedSearch) {
+        setState(() {
+          _debouncedSearch = trimmed;
+          _page = 1;
+        });
+      }
+    });
+  }
+
+  void _applyImmediateSearch() {
+    _debounce?.cancel();
     setState(() {
-      _selectedStatus = null;
-      _searchController.clear();
+      _debouncedSearch = _searchController.text.trim();
       _page = 1;
     });
+  }
+
+  void _resetFilter() {
+    _debounce?.cancel();
+    setState(() {
+      _selectedStatus = null;
+      _dateRange = null;
+      _searchController.clear();
+      _debouncedSearch = '';
+      _page = 1;
+    });
+  }
+
+  Future<void> _pickDateRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2024),
+      lastDate: now,
+      initialDateRange: _dateRange,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _dateRange = picked;
+        _page = 1;
+      });
+    }
   }
 
   @override
@@ -43,10 +89,19 @@ class _QueuePageState extends ConsumerState<QueuePage> {
     final query = (
       page: _page,
       pageSize: _pageSize,
-      q: _searchController.text.trim().isEmpty ? null : _searchController.text.trim(),
+      q: _debouncedSearch.isEmpty ? null : _debouncedSearch,
       status: _selectedStatus,
-      from: null,
-      to: null,
+      from: _dateRange?.start.toUtc().toIso8601String(),
+      to: _dateRange != null
+          ? DateTime(
+              _dateRange!.end.year,
+              _dateRange!.end.month,
+              _dateRange!.end.day,
+              23,
+              59,
+              59,
+            ).toUtc().toIso8601String()
+          : null,
     );
 
     final queueAsync = ref.watch(queueProvider(query));
@@ -67,7 +122,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Filter Bar
+            // Filter Bar (filters remain preserved on error/empty)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -93,7 +148,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                             Text('Đang xử lý (PROCESSING)', maxLines: 1, overflow: TextOverflow.ellipsis),
                             Text('Được duyệt (APPROVED)', maxLines: 1, overflow: TextOverflow.ellipsis),
                             Text('Bị từ chối (REJECTED)', maxLines: 1, overflow: TextOverflow.ellipsis),
-                            Text('Cần nộp lại', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text('Cần nộp lại (NEEDS_RESUBMISSION)', maxLines: 1, overflow: TextOverflow.ellipsis),
                             Text('Lỗi kỹ thuật (ERROR)', maxLines: 1, overflow: TextOverflow.ellipsis),
                           ];
                         },
@@ -104,7 +159,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                           DropdownMenuItem(value: 'PROCESSING', child: Text('Đang xử lý (PROCESSING)', overflow: TextOverflow.ellipsis)),
                           DropdownMenuItem(value: 'APPROVED', child: Text('Được duyệt (APPROVED)', overflow: TextOverflow.ellipsis)),
                           DropdownMenuItem(value: 'REJECTED', child: Text('Bị từ chối (REJECTED)', overflow: TextOverflow.ellipsis)),
-                          DropdownMenuItem(value: 'NEEDS_RESUBMISSION', child: Text('Cần nộp lại', overflow: TextOverflow.ellipsis)),
+                          DropdownMenuItem(value: 'NEEDS_RESUBMISSION', child: Text('Cần nộp lại (NEEDS_RESUBMISSION)', overflow: TextOverflow.ellipsis)),
                           DropdownMenuItem(value: 'ERROR', child: Text('Lỗi kỹ thuật (ERROR)', overflow: TextOverflow.ellipsis)),
                         ],
                         onChanged: (val) {
@@ -116,9 +171,10 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                       ),
                     ),
                     SizedBox(
-                      width: 300,
+                      width: 280,
                       child: TextField(
                         controller: _searchController,
+                        onChanged: _onSearchChanged,
                         decoration: InputDecoration(
                           labelText: 'Mã hồ sơ UUID hoặc tài khoản',
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -127,22 +183,31 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                                   icon: const Icon(Icons.clear, size: 18),
                                   onPressed: () {
                                     _searchController.clear();
-                                    setState(() => _page = 1);
+                                    _applyImmediateSearch();
                                   },
                                 )
                               : null,
                         ),
-                        onSubmitted: (_) => setState(() => _page = 1),
+                        onSubmitted: (_) => _applyImmediateSearch(),
                       ),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.date_range, size: 18),
+                      label: Text(
+                        _dateRange == null
+                            ? 'Khoảng ngày gửi'
+                            : '${_dateRange!.start.day}/${_dateRange!.start.month} - ${_dateRange!.end.day}/${_dateRange!.end.month}',
+                      ),
+                      onPressed: _pickDateRange,
                     ),
                     FilledButton.icon(
                       icon: const Icon(Icons.filter_list, size: 18),
                       label: const Text('Lọc hồ sơ'),
-                      onPressed: () => setState(() => _page = 1),
+                      onPressed: _applyImmediateSearch,
                     ),
                     OutlinedButton(
                       onPressed: _resetFilter,
-                      child: const Text('Xóa bộ lọc'),
+                      child: const Text('Bỏ bộ lọc'),
                     ),
                   ],
                 ),
@@ -159,20 +224,21 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                 ),
               ),
               error: (e, _) => ErrorPanel(
-                message: failureOf(e).message,
+                title: 'Chưa tải được danh sách',
+                message: '${failureOf(e).message} Bộ lọc đã nhập được giữ nguyên.',
                 onRetry: () => ref.invalidate(queueProvider(query)),
               ),
               data: (result) {
                 if (result.items.isEmpty) {
                   return EmptyPanel(
                     title: 'Không có hồ sơ phù hợp',
-                    message: 'Thử bỏ bớt bộ lọc hoặc chọn trạng thái khác.',
+                    message: 'Thử bỏ bớt bộ lọc hoặc đổi khoảng ngày.',
                     actionLabel: 'Bỏ bộ lọc',
                     onAction: _resetFilter,
                   );
                 }
 
-                // If small tablet/mobile width, render cards (A19_responsive)
+                // Narrow tablet/mobile width (< 768px): card list (A19_responsive)
                 if (width < 768) {
                   return Column(
                     children: [
@@ -218,7 +284,6 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                             ),
                           ),
                         ),
-                      // Mobile pagination
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -237,7 +302,7 @@ class _QueuePageState extends ConsumerState<QueuePage> {
                   );
                 }
 
-                // Desktop / tablet view: QueueTable
+                // Desktop / tablet view: QueueTable with server pagination
                 return QueueTable(
                   items: result.items,
                   page: result.page,
@@ -256,4 +321,3 @@ class _QueuePageState extends ConsumerState<QueuePage> {
     );
   }
 }
-

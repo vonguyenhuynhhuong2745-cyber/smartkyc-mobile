@@ -210,6 +210,32 @@ class _EnrollPageState extends ConsumerState<EnrollPage> {
                       style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
                     ),
                   ),
+                if (session.recoveryCodes.isNotEmpty) ...[
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF4DF),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFFD591)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Mã khôi phục (chỉ hiện trong phiên thiết lập này):',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFFD46B08)),
+                        ),
+                        const SizedBox(height: 4),
+                        SelectableText(
+                          session.recoveryCodes.join('  ·  '),
+                          style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Text(
                   'Mã OTP gồm 6 số',
@@ -234,22 +260,10 @@ class _EnrollPageState extends ConsumerState<EnrollPage> {
                   ),
                   decoration: const InputDecoration(
                     counterText: '',
-                    hintText: 'Nhập 6 số (VD: 123456)',
+                    hintText: 'Nhập 6 chữ số',
                     hintStyle: TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.normal),
                   ),
                   onFieldSubmitted: (_) => _handleEnroll(),
-                ),
-                const SizedBox(height: 8),
-                Center(
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.bolt, size: 16),
-                    label: const Text('Điền nhanh mã test (123456)'),
-                    onPressed: () {
-                      _otpController.text = '123456';
-                      setState(() => _localError = null);
-                      _handleEnroll();
-                    },
-                  ),
                 ),
                 if (_localError != null) ...[
                   const SizedBox(height: 12),

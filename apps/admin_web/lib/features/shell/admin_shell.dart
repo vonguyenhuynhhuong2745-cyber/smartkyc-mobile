@@ -219,8 +219,8 @@ class AdminShell extends ConsumerWidget {
       );
     }
 
-    // Wide layout: NavigationRail (extended if >= 1000px)
-    final extended = width >= 1000;
+    // Tablet (900-1199px): collapsed NavigationRail; Desktop (>= 1200px): extended sidebar
+    final extended = width >= 1200;
     return Scaffold(
       body: SafeArea(
         child: Row(

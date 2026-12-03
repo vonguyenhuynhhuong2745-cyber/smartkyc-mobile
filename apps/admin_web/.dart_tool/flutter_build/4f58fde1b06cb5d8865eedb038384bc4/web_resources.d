@@ -1,1 +1,0 @@
- D:\\SMARTKYC\\apps\\admin_web\\build\\web\\manifest.json:  D:\\SMARTKYC\\apps\\admin_web\\web\\index.html D:\\SMARTKYC\\apps\\admin_web\\web\\manifest.json

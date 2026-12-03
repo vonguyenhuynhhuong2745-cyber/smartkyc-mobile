@@ -33,6 +33,7 @@ GoRouter makeAdminRouter(WebSession session) {
         WebPhase.enroll => '/mfa/enroll',
         WebPhase.otp => '/mfa/verify',
         WebPhase.blocked => '/forbidden',
+        WebPhase.expired => '/session-expired',
         WebPhase.verified => null,
       };
 
@@ -51,7 +52,7 @@ GoRouter makeAdminRouter(WebSession session) {
       }
 
       // If user tries to visit auth pages while already verified
-      if (['/boot', '/login', '/mfa/enroll', '/mfa/verify'].contains(path)) {
+      if (['/boot', '/login', '/mfa/enroll', '/mfa/verify', '/session-expired'].contains(path)) {
         if (session.roles.contains('REVIEWER')) return '/kyc';
         if (session.roles.contains('ADMIN')) return '/dashboard';
         return '/forbidden';
@@ -62,18 +63,7 @@ GoRouter makeAdminRouter(WebSession session) {
     routes: [
       GoRoute(
         path: '/boot',
-        builder: (context, state) => const Scaffold(
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('Đang kiểm tra phiên làm việc...', style: TextStyle(color: Colors.grey)),
-              ],
-            ),
-          ),
-        ),
+        builder: (context, state) => _BootPage(session: session),
       ),
       GoRoute(
         path: '/login',
@@ -115,7 +105,7 @@ GoRouter makeAdminRouter(WebSession session) {
                 path: ':id',
                 builder: (context, state) {
                   final id = state.pathParameters['id'] ?? '';
-                  final tab = state.uri.queryParameters['tab'] ?? 'media';
+                  final tab = state.uri.queryParameters['tab'] ?? 'overview';
                   return EvidencePage(id: id, initialTab: tab);
                 },
               ),
@@ -154,5 +144,82 @@ GoRouter makeAdminRouter(WebSession session) {
       ),
     ],
   );
+}
+
+class _BootPage extends StatelessWidget {
+  const _BootPage({required this.session});
+
+  final WebSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final err = session.bootstrapError;
+    final colors = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: err == null
+                ? const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 16),
+                      Text(
+                        'Đang kiểm tra phiên làm việc...',
+                        style: TextStyle(color: Color(0xFF6B7280)),
+                      ),
+                    ],
+                  )
+                : Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.wifi_off_outlined, size: 48, color: colors.error),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Chưa thể kiểm tra phiên với máy chủ',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: colors.error,
+                                ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            err,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
+                          ),
+                          const SizedBox(height: 20),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              OutlinedButton(
+                                onPressed: () => session.updatePhase(WebPhase.anonymous),
+                                child: const Text('Về đăng nhập'),
+                              ),
+                              const SizedBox(width: 12),
+                              FilledButton.icon(
+                                onPressed: () => session.bootstrap(),
+                                icon: const Icon(Icons.refresh, size: 18),
+                                label: const Text('Thử lại'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 

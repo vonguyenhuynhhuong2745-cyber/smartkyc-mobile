@@ -1,8 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:api_client/api_client.dart';
 import 'package:admin_web/app/session_provider.dart';
 import 'package:admin_web/features/review/decision_controller.dart';
-import 'package:admin_web/features/users/users_provider.dart';
 
 // Mock implementation of AdminApi for comprehensive unit testing
 class ComprehensiveMockAdminApi extends AdminApi {
@@ -12,6 +12,8 @@ class ComprehensiveMockAdminApi extends AdminApi {
   DecisionRequest? lastDecisionRequest;
   bool shouldThrow409OnDecide = false;
   bool shouldThrow500OnDecide = false;
+  bool shouldThrowTimeoutOnDecide = false;
+  bool shouldThrow403OnDecide = false;
 
   bool lockUserCalled = false;
   String? lockedUserId;
@@ -34,6 +36,22 @@ class ComprehensiveMockAdminApi extends AdminApi {
     }
     if (shouldThrow500OnDecide) {
       throw const UiFailure('SERVER_ERROR', '500 Internal Server Error', status: 500);
+    }
+    if (shouldThrowTimeoutOnDecide) {
+      throw DioException(
+        requestOptions: RequestOptions(path: '/admin/kyc/$id/decision'),
+        type: DioExceptionType.receiveTimeout,
+      );
+    }
+    if (shouldThrow403OnDecide) {
+      throw DioException(
+        requestOptions: RequestOptions(path: '/admin/kyc/$id/decision'),
+        type: DioExceptionType.badResponse,
+        response: Response(
+          requestOptions: RequestOptions(path: '/admin/kyc/$id/decision'),
+          statusCode: 403,
+        ),
+      );
     }
     return DecisionReceipt(
       decisionId: 'dec-mock-001',
@@ -378,7 +396,53 @@ void main() {
 
       expect(mockApi.decideCalled, isTrue);
       expect(controller.phase, DecisionPhase.reloadRequired);
-      expect(controller.message, contains('thay đổi'));
+      expect(controller.message, contains('tải lại'));
+    });
+
+    test('DecisionController transitions to reloadRequired on write timeout (mayHaveCommitted) without replay', () async {
+      mockApi.shouldThrowTimeoutOnDecide = true;
+      final controller = DecisionController(mockApi);
+      const evidence = AdminEvidence(
+        application: ApplicationDetail(
+          applicationId: 'app-timeout',
+          status: KycStatus.needsReview,
+          version: 3,
+        ),
+        currentRunId: 'run-003',
+        mode: 'REAL',
+        canApprove: true,
+        blockedReasons: [],
+        measurements: [],
+      );
+
+      await controller.send(evidence, Decision.reject, 'FRAUD_SUSPECTED');
+
+      expect(mockApi.decideCalled, isTrue);
+      expect(controller.phase, DecisionPhase.reloadRequired);
+      expect(controller.message, contains('Không tự gửi lại'));
+    });
+
+    test('DecisionController stays idle with error message on 403 forbidden', () async {
+      mockApi.shouldThrow403OnDecide = true;
+      final controller = DecisionController(mockApi);
+      const evidence = AdminEvidence(
+        application: ApplicationDetail(
+          applicationId: 'app-forbidden',
+          status: KycStatus.needsReview,
+          version: 3,
+        ),
+        currentRunId: 'run-003',
+        mode: 'REAL',
+        canApprove: true,
+        blockedReasons: [],
+        measurements: [],
+      );
+
+      await controller.send(evidence, Decision.reject, 'FRAUD_SUSPECTED');
+
+      expect(mockApi.decideCalled, isTrue);
+      expect(controller.phase, DecisionPhase.idle);
+      expect(controller.message, contains('Không đủ quyền'));
     });
 
     test('Technical retry dialog executes retryApplication preserving snapshot on ERROR status (A14, A25)', () async {
@@ -453,20 +517,14 @@ void main() {
       expect(json.containsKey('kycSnapshot'), isFalse);
     });
 
-    test('Mock user store toggleMockUserLock modifies user state in memory safely', () {
-      const targetId = 'usr-001';
-      final initialUser = mockUsersList.firstWhere((u) => u.id == targetId);
-      final initialLockState = initialUser.isLocked;
-
-      toggleMockUserLock(targetId);
-
-      final updatedUser = mockUsersList.firstWhere((u) => u.id == targetId);
-      expect(updatedUser.isLocked, !initialLockState);
-
-      // Toggle back to restore initial state
-      toggleMockUserLock(targetId);
-      final restoredUser = mockUsersList.firstWhere((u) => u.id == targetId);
-      expect(restoredUser.isLocked, initialLockState);
+    test('AdminAction accurately packages reasonCode and expectedVersion for session revocation & deletion', () {
+      const action = AdminAction(
+        reasonCode: 'ADMIN_REVOKE_ACTIVE_SESSIONS',
+        expectedVersion: 5,
+      );
+      final json = action.toJson();
+      expect(json['reasonCode'], 'ADMIN_REVOKE_ACTIVE_SESSIONS');
+      expect(json['expectedVersion'], 5);
     });
   });
 

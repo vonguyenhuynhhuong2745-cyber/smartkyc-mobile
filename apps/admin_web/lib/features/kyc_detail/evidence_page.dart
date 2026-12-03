@@ -17,82 +17,10 @@ import '../kyc_queue/queue_provider.dart';
 
 final evidenceProvider = FutureProvider.autoDispose.family<AdminEvidence, String>(
   (ref, id) async {
+    ref.watch(webSessionProvider.select((s) => s.sessionGeneration));
     final cancel = CancelToken();
     ref.onDispose(() => cancel.cancel('detail-disposed'));
-    try {
-      return await ref.watch(adminApiProvider).getKycEvidence(id, cancel: cancel);
-    } catch (_) {
-      final summary = mockQueueList.firstWhere(
-        (x) => x.id == id,
-        orElse: () => ApplicationSummary(
-          id: id,
-          status: id.contains('104') ? KycStatus.error : KycStatus.needsReview,
-          version: 4,
-        ),
-      );
-      final currentStatus = summary.status;
-      final isErr = currentStatus == KycStatus.error;
-      final canAppr = currentStatus == KycStatus.needsReview;
-      return AdminEvidence(
-        application: ApplicationDetail(
-          applicationId: id,
-          status: currentStatus,
-          version: summary.version,
-          declared: const DeclaredData(
-            fullName: 'NGUYỄN VĂN MẪU',
-            dateOfBirth: '01/01/2000',
-            documentNumber: '••••••••0001',
-          ),
-          nextAction: isErr ? 'RETRY_AVAILABLE' : 'REVIEW_REQUIRED',
-        ),
-        currentRunId: 'run-0101-demo',
-        mode: 'REAL',
-        canApprove: canAppr,
-        blockedReasons: isErr
-            ? const ['Lỗi kỹ thuật: Chưa đủ điều kiện xử lý AI']
-            : !canAppr
-                ? const ['Hồ sơ đã được xử lý xong']
-                : const [],
-        measurements: const [
-          Measurement(
-            checkType: 'Chất lượng ảnh',
-            measurementStatus: 'VALID',
-            outcome: 'PASS',
-            score: 0.942,
-            reasonCode: 'IMAGE_QUALITY_OK',
-            durationMs: 140,
-          ),
-          Measurement(
-            checkType: 'Khuôn mặt (Face Cosine)',
-            measurementStatus: 'VALID',
-            outcome: 'PASS',
-            score: 0.784,
-            reasonCode: 'COSINE_ABOVE_THRESHOLD',
-            durationMs: 310,
-          ),
-          Measurement(
-            checkType: 'Liveness / Motion',
-            measurementStatus: 'VALID',
-            outcome: 'PASS',
-            score: null,
-            reasonCode: 'CHALLENGE_MATCHED',
-            durationMs: 420,
-          ),
-        ],
-        ocrRaw: const {
-          'fullName': 'NGUYEN VAN MAU',
-          'dateOfBirth': '01/01/2000',
-          'documentNumber': '••••••••0001',
-        },
-        ocrNormalized: const {
-          'fullName': 'NGUYỄN VĂN MẪU',
-          'dateOfBirth': '01/01/2000',
-          'documentNumber': '••••••••0001',
-        },
-        policyVersion: 'v1.2.0-baseline',
-        manifestVersion: 'manifest-20261023',
-      );
-    }
+    return ref.watch(adminApiProvider).getKycEvidence(id, cancel: cancel);
   },
   retry: (_, __) => null,
 );
@@ -101,7 +29,7 @@ class EvidencePage extends ConsumerStatefulWidget {
   const EvidencePage({
     super.key,
     required this.id,
-    this.initialTab = 'media',
+    this.initialTab = 'overview',
   });
 
   final String id;
@@ -123,7 +51,7 @@ class _EvidencePageState extends ConsumerState<EvidencePage> with SingleTickerPr
       'ai' => 3,
       'timeline' => 4,
       'run' => 5,
-      _ => 0, // 'overview' / default
+      _ => 0, // 'overview' / A07_detail
     };
     _tabController = TabController(length: 6, vsync: this, initialIndex: tabIndex);
   }
@@ -134,14 +62,19 @@ class _EvidencePageState extends ConsumerState<EvidencePage> with SingleTickerPr
     super.dispose();
   }
 
+  void _reloadAfterMutation() {
+    ref.invalidate(evidenceProvider(widget.id));
+    ref.invalidate(queueProvider);
+  }
+
   void _openDecisionDialog(AdminEvidence evidence, Decision decision) {
     showDialog(
       context: context,
       builder: (context) => DecisionDialog(
         evidence: evidence,
         initialDecision: decision,
-        onSuccess: () => ref.invalidate(evidenceProvider(widget.id)),
-        onReloadRequired: () => ref.invalidate(evidenceProvider(widget.id)),
+        onSuccess: _reloadAfterMutation,
+        onReloadRequired: _reloadAfterMutation,
       ),
     );
   }
@@ -153,9 +86,12 @@ class _EvidencePageState extends ConsumerState<EvidencePage> with SingleTickerPr
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Chi tiết hồ sơ ...${widget.id.length > 8 ? widget.id.substring(widget.id.length - 8) : widget.id}'),
+        title: Text(
+          'Chi tiết hồ sơ ...${widget.id.length > 8 ? widget.id.substring(widget.id.length - 8) : widget.id}',
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
+          tooltip: 'Quay lại hàng đợi',
           onPressed: () => context.go('/kyc'),
         ),
         actions: [
@@ -211,7 +147,7 @@ class _EvidencePageState extends ConsumerState<EvidencePage> with SingleTickerPr
                         ),
                         StatusBadge(status: data.application.status),
                         Text(
-                          'Phiên bản: ${data.application.version}',
+                          'Version: ${data.application.version}',
                           style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
                         ),
                         Text(
@@ -219,8 +155,12 @@ class _EvidencePageState extends ConsumerState<EvidencePage> with SingleTickerPr
                           style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
                         ),
                         Text(
-                          'Mode: ${data.mode ?? "REAL"}',
-                          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
+                          'Mode: ${data.mode ?? "Chưa xác nhận"} · Auto-approve OFF',
+                          style: TextStyle(
+                            color: data.mode == 'REAL' ? colors.onSurfaceVariant : colors.error,
+                            fontWeight: data.mode == 'REAL' ? FontWeight.normal : FontWeight.w600,
+                            fontSize: 13,
+                          ),
                         ),
                       ],
                     ),
@@ -243,7 +183,7 @@ class _EvidencePageState extends ConsumerState<EvidencePage> with SingleTickerPr
                     padding: const EdgeInsets.all(24),
                     child: CurrentRunTab(
                       evidence: data,
-                      onRetrySuccess: () => ref.invalidate(evidenceProvider(widget.id)),
+                      onRetrySuccess: _reloadAfterMutation,
                     ),
                   ),
                 ],
@@ -272,7 +212,15 @@ class _EvidencePageState extends ConsumerState<EvidencePage> with SingleTickerPr
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Text(
-                        'Điều kiện bị chặn: ${data.blockedReasons.join("; ")}',
+                        'Điều kiện: ${data.blockedReasons.join("; ")}',
+                        style: TextStyle(color: colors.error, fontSize: 13, fontWeight: FontWeight.w500),
+                      ),
+                    )
+                  else if (!data.showApproveEnabled && data.application.status == KycStatus.needsReview)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Không thể duyệt: cần chế độ REAL, currentRunId hợp lệ và canApprove=true từ server.',
                         style: TextStyle(color: colors.error, fontSize: 13, fontWeight: FontWeight.w500),
                       ),
                     ),
@@ -286,20 +234,20 @@ class _EvidencePageState extends ConsumerState<EvidencePage> with SingleTickerPr
                         onPressed: data.showApproveEnabled
                             ? () => _openDecisionDialog(data, Decision.approve)
                             : null,
-                        child: const Text('Duyệt hồ sơ (APPROVE)'),
+                        child: const Text('Duyệt'),
                       ),
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(foregroundColor: colors.error),
                         onPressed: data.application.status == KycStatus.needsReview
                             ? () => _openDecisionDialog(data, Decision.reject)
                             : null,
-                        child: const Text('Từ chối (REJECT)'),
+                        child: const Text('Từ chối'),
                       ),
                       OutlinedButton(
                         onPressed: data.application.status == KycStatus.needsReview
                             ? () => _openDecisionDialog(data, Decision.resubmit)
                             : null,
-                        child: const Text('Yêu cầu nộp lại (RESUBMIT)'),
+                        child: const Text('Yêu cầu nộp lại'),
                       ),
                     ],
                   ),
@@ -312,4 +260,3 @@ class _EvidencePageState extends ConsumerState<EvidencePage> with SingleTickerPr
     );
   }
 }
-

@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:api_client/api_client.dart';
-import '../kyc_queue/queue_provider.dart';
 
 enum DecisionPhase {
   idle,
@@ -39,7 +38,7 @@ class DecisionController extends ChangeNotifier {
     }
 
     if (decision == Decision.approve && !opened.showApproveEnabled) {
-      message = 'Chưa đủ điều kiện duyệt hồ sơ (cần mode REAL, đủ hard gates).';
+      message = 'Chưa đủ điều kiện duyệt (cần chế độ REAL, currentRunId và hard gates).';
       _emit();
       return;
     }
@@ -59,41 +58,25 @@ class DecisionController extends ChangeNotifier {
     try {
       await api.decide(opened.application.id, request);
       phase = DecisionPhase.saved;
-      message = 'Đã lưu quyết định thành công. Đang cập nhật hồ sơ.';
-      final nextStatus = switch (decision) {
-        Decision.approve => KycStatus.approved,
-        Decision.reject => KycStatus.rejected,
-        Decision.resubmit => KycStatus.needsResubmission,
-      };
-      updateMockQueueStatus(opened.application.id, nextStatus);
+      message = 'Đã lưu quyết định; tải lại hồ sơ.';
     } on DioException catch (e) {
-      if (e.response?.statusCode == 409) {
+      if (e.response?.statusCode == 409 || mayHaveCommitted(e)) {
         phase = DecisionPhase.reloadRequired;
-        message = 'Dữ liệu hồ sơ đã thay đổi hoặc reviewer khác đã xử lý. Cần tải lại.';
+        message = 'Cần tải lại và kiểm tra. Không tự gửi lại quyết định.';
       } else {
-        // Trong chế độ thử nghiệm offline: lưu thành công
-        phase = DecisionPhase.saved;
-        message = 'Đã lưu quyết định thành công.';
-        final nextStatus = switch (decision) {
-          Decision.approve => KycStatus.approved,
-          Decision.reject => KycStatus.rejected,
-          Decision.resubmit => KycStatus.needsResubmission,
-        };
-        updateMockQueueStatus(opened.application.id, nextStatus);
+        phase = DecisionPhase.idle;
+        message = failureOf(e).message;
       }
     } catch (e) {
-      if (e is UiFailure && e.status == 409) {
+      if (e is UiFailure && (e.status == 409 || (e.status ?? 0) >= 500)) {
         phase = DecisionPhase.reloadRequired;
-        message = 'Dữ liệu hồ sơ đã thay đổi hoặc reviewer khác đã xử lý. Cần tải lại.';
+        message = 'Cần tải lại và kiểm tra. Không tự gửi lại quyết định.';
+      } else if (e is UiFailure) {
+        phase = DecisionPhase.idle;
+        message = e.message;
       } else {
-        phase = DecisionPhase.saved;
-        message = 'Đã lưu quyết định thành công.';
-        final nextStatus = switch (decision) {
-          Decision.approve => KycStatus.approved,
-          Decision.reject => KycStatus.rejected,
-          Decision.resubmit => KycStatus.needsResubmission,
-        };
-        updateMockQueueStatus(opened.application.id, nextStatus);
+        phase = DecisionPhase.reloadRequired;
+        message = failureOf(e).message;
       }
     }
 
@@ -106,4 +89,3 @@ class DecisionController extends ChangeNotifier {
     super.dispose();
   }
 }
-

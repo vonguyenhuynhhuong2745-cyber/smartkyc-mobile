@@ -176,22 +176,10 @@ class _VerifyPageState extends ConsumerState<VerifyPage> {
                   ),
                   decoration: const InputDecoration(
                     counterText: '',
-                    hintText: 'Nhập 6 số (VD: 123456)',
+                    hintText: 'Nhập 6 chữ số',
                     hintStyle: TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.normal),
                   ),
                   onFieldSubmitted: (_) => _handleVerify(),
-                ),
-                const SizedBox(height: 8),
-                Center(
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.bolt, size: 16),
-                    label: const Text('Điền nhanh mã test (123456)'),
-                    onPressed: () {
-                      _otpController.text = '123456';
-                      setState(() => _localError = null);
-                      _handleVerify();
-                    },
-                  ),
                 ),
                 if (_localError != null) ...[
                   const SizedBox(height: 12),

@@ -203,20 +203,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.bolt, size: 16),
-                      label: const Text('Điền nhanh tài khoản test (Reviewer)'),
-                      onPressed: () {
-                        _emailController.text = 'reviewer@smartkyc.test';
-                        _passwordController.text = 'AdminPass123!';
-                        setState(() => _localError = null);
-                        _handleLogin();
-                      },
-                    ),
-                  ),
                   if (_localError != null) ...[
                     const SizedBox(height: 16),
                     Container(
